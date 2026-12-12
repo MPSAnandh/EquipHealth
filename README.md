@@ -12,3 +12,7 @@ EquipHealth is a semiconductor equipment fleet monitoring and health management 
 
 ## Technology Stack
 Technology selection is currently in progress.
+
+## Development Status
+- Git repository initialized.
+- Initial project documentation committed.
