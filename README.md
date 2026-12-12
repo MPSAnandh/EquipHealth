@@ -16,3 +16,6 @@ Technology selection is currently in progress.
 ## Development Status
 - Git repository initialized.
 - Initial project documentation committed.
+
+## Learning Progress
+- Learning Git internals.
