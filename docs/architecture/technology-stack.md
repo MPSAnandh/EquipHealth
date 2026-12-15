@@ -6,10 +6,14 @@
 |---|---|
 | Project Name | EquipHealth |
 | Document ID | EH-TS-001 |
-| Document Version | 1.2 |
+| Document Version | 1.4 |
 | Document Status | Approved Baseline |
 | Related Documents | EH-PD-001, EH-PS-001 |
 | Application Domain | Semiconductor Equipment Monitoring and Health Management |
+
+## Delivery strategy
+
+All M01–M25 are required for one complete public release. Functional groups 1–4 are internal dependency milestones, not separate public release commitments. References to initial or later implementation describe sequencing only. The complete acceptance baseline is EH-SRS-001 and EH-US-001. Experimental protocol, ML and distributed capabilities retain their non-production boundaries. Core modular monolith, Java simulator, Angular, MySQL and session security remain unchanged. Approved advanced choices: SSE, MQTT with Eclipse Mosquitto, two simulated fleet sources, rolling 60-sample Z-score and experimental logistic regression with a 30-minute simulated horizon. Exact dependencies and implementation design remain pending.
 
 ## 1. Introduction
 
@@ -40,11 +44,11 @@ Technology selection will follow these principles:
 
 | Classification | Meaning |
 |---|---|
-| Core | Required application, build, or engineering capability for the initial release |
+| Core | Required application, build, or engineering capability for the core implementation milestone |
 | Development tool | Preferred local development or verification tool; not a production runtime dependency |
 | Recommended | Supporting technology proposed for practical engineering benefits |
 | Foundation | Knowledge required to understand the implementation |
-| Advanced | Technology intended for subsequent releases |
+| Advanced | Technology intended for subsequent internal milestones |
 | Alternative | Technology considered but not selected as the primary solution |
 | Optional | Technology introduced only when justified |
 
@@ -81,7 +85,7 @@ Not every listed technology requires a separate installation.
 
 The layers represent technology responsibilities rather than a literal sequential execution flow.
 
-Advanced industrial communication and distributed infrastructure are not mandatory dependencies of the initial release.
+MQTT and distributed monitoring are mandatory for complete delivery, but are introduced after the core milestone. Other industrial protocols and orchestration are optional study topics.
 
 ## 5. Core Technology Baseline and Supporting Choices
 
@@ -234,7 +238,7 @@ The project requires an understanding of:
 | HMI | Human-machine interface | Foundation |
 | MES | Manufacturing execution system | Foundation |
 
-The initial release uses simulated equipment telemetry over authenticated HTTP interfaces.
+The core implementation milestone uses simulated equipment telemetry over authenticated HTTP interfaces.
 
 Physical equipment control, production equipment integration, and industrial protocol certification are excluded.
 
@@ -533,7 +537,7 @@ Lombok and MapStruct will not be mandatory initial dependencies. Explicit Java i
 
 The initial application will use authenticated REST-style HTTP APIs and HTTP polling.
 
-Server-push communication is assigned to M20 in the V2.0 roadmap.
+Server-push communication is assigned to M20 in the Group 2 roadmap.
 
 API design will address validation, pagination, filtering, consistent errors, authorization, idempotency, timestamps, versioning, and appropriate caching policies.
 
@@ -931,7 +935,7 @@ Deployment will require successful applicable quality checks and appropriately p
 
 ### 21.1 Initial Deployment Strategy
 
-The initial release will use a suitable managed cloud hosting platform.
+The core implementation milestone will use a suitable managed cloud hosting platform.
 
 Railway is a candidate platform. Render is an alternative candidate.
 
@@ -1176,7 +1180,7 @@ Resource-oriented HTTP APIs provide a widely understood interface design. Server
 
 HTTP polling provides a straightforward initial dashboard refresh mechanism.
 
-Polling can generate unnecessary requests and introduce update latency. Server-push communication may address these limitations in subsequent releases.
+Polling can generate unnecessary requests and introduce update latency. Server-push communication may address these limitations in subsequent internal milestones.
 
 ### 25.6 Chart.js
 
@@ -1254,16 +1258,16 @@ Persistence operations use Spring Data JPA, Hibernate, HikariCP, JDBC, and MySQL
 
 The browser and simulator communicate with backend APIs rather than directly accessing the database.
 
-## 27. Release-to-Technology Alignment
+## 27. Milestone-to-Technology Alignment
 
-| Release | Technology Focus |
+| Internal milestone | Technology Focus |
 |---|---|
-| V1.0 | Java, Spring Boot, Angular, MySQL, REST-style HTTP APIs, HTTP polling, Chart.js, Spring Security, Maven, Git, testing, Docker, CI/CD, deployment, basic observability |
-| V2.0 | Advanced diagnostics, maintenance workflows, reliability analytics, reports, comprehensive auditing, SSE or WebSocket, specialized visualization |
-| V3.0 | Statistical anomaly detection, data science, experimental predictive maintenance, machine learning |
-| V4.0 | Industrial communication experiments, messaging infrastructure, distributed processing, orchestration, distributed observability |
+| Group 1 | Java, Spring Boot, Angular, MySQL, REST-style HTTP APIs, HTTP polling, Chart.js, Spring Security, Maven, Git, testing, Docker, CI/CD, deployment, basic observability |
+| Group 2 | Advanced diagnostics, maintenance workflows, reliability analytics, reports, comprehensive auditing, SSE, specialized visualization |
+| Group 3 | Statistical anomaly detection, data science, experimental predictive maintenance, machine learning |
+| Group 4 | Industrial communication experiments, messaging infrastructure, distributed processing, orchestration, distributed observability |
 
-Essential security, validation, testing, logging, performance evaluation, documentation, and deployment practices apply from V1.0.
+Essential security, validation, testing, logging, performance evaluation, documentation, and deployment practices apply from Group 1.
 
 Technology adoption must preserve the approved application module roadmap.
 
@@ -1363,7 +1367,7 @@ Changes to the selected technology baseline require evaluation of:
 
 Significant technology changes will be recorded in architecture decision records.
 
-This document does not claim that every listed technology is implemented, installed, or required by the initial release.
+This document does not claim that every listed technology is implemented, installed, or required by the core implementation milestone.
 
 Advanced technologies and alternatives constitute an engineering evaluation roadmap.
 
@@ -1388,3 +1392,8 @@ The technology stack provides a foundation for developing and demonstrating prof
 | 1.0 | Initial comprehensive technology stack and engineering standards prepared for review. |
 | 1.1 | Refined technical terminology, consistency, and documentation organization. |
 | 1.2 | Refined API terminology and technology governance. |
+
+| 1.3 | Align all 25 modules to one complete public delivery target; retain internal implementation sequence. |
+
+
+Revision 1.4 synchronizes the complete delivery baseline and approved advanced technology choices.

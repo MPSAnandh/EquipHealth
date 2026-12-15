@@ -6,10 +6,14 @@
 |---|---|
 | Project Name | EquipHealth |
 | Document ID | EH-PS-001 |
-| Document Version | 1.2 |
+| Document Version | 1.4 |
 | Document Status | Approved Baseline |
 | Related Document | EH-PD-001 — Problem Definition |
 | Application Domain | Semiconductor Equipment Monitoring and Health Management |
+
+## Delivery strategy
+
+All M01–M25 are required for one complete public release. Functional groups 1–4 are internal dependency milestones, not separate public release commitments. References to initial or later implementation describe sequencing only. The complete acceptance baseline is EH-SRS-001 and EH-US-001. Experimental protocol, ML and distributed capabilities retain their non-production boundaries. Core modular monolith, Java simulator, Angular, MySQL and session security remain unchanged. Approved advanced choices: SSE, MQTT with Eclipse Mosquitto, two simulated fleet sources, rolling 60-sample Z-score and experimental logistic regression with a 30-minute simulated horizon. Exact dependencies and implementation design remain pending.
 
 ## 1. Introduction
 
@@ -61,7 +65,7 @@ The project scope supports the objectives established in EH-PD-001.
 | OBJ-011 | Cross-cutting engineering practices |
 | OBJ-012 | Cross-cutting deployment practices |
 
-Mappings span planned releases and do not imply that later-release modules are required for V1.0.
+Mappings span functional groups and do not imply that all modules must be implemented simultaneously.
 
 ## 4. Application Domain Scope
 
@@ -95,7 +99,7 @@ The conceptual monitoring hierarchy consists of:
                           |
                           +-- Telemetry Reading
 
-Detailed subsystem modeling will be introduced incrementally. The initial release will support the equipment and sensor relationships necessary for core monitoring.
+Detailed subsystem modeling will be introduced incrementally. The core implementation milestone will support the equipment and sensor relationships necessary for core monitoring.
 
 ### 4.3 Supported Telemetry Categories
 
@@ -174,7 +178,7 @@ Neither the frontend nor the simulator will directly access the application data
 
 The project uses stable module identifiers to support requirements traceability and incremental development.
 
-### 7.1 Release V1.0 — Core Equipment Monitoring Platform
+### 7.1 Functional Group 1 — Core Equipment Monitoring Platform
 
 #### M01 — Fleet Monitoring Dashboard
 
@@ -258,7 +262,7 @@ Provide accessible and responsive interfaces for desktop, tablet, and mobile dev
 
 The application will prioritize clear information presentation, consistent interaction patterns, readable charts, and usable monitoring workflows.
 
-### 7.2 Release V2.0 — Advanced Equipment Intelligence
+### 7.2 Functional Group 2 — Advanced Equipment Intelligence
 
 #### M15 — Advanced Equipment Diagnostics
 
@@ -282,15 +286,15 @@ Provide structured reports and authorized export of selected equipment informati
 
 Expand application audit capabilities to support detailed activity tracking, configuration history, and administrative investigation.
 
-Essential security logging and traceability will already be required in V1.0.
+Essential security logging and traceability will already be required in Group 1.
 
 #### M20 — Real-Time Server-Push Updates
 
 Introduce server-push communication using an appropriate technology such as Server-Sent Events or WebSocket.
 
-The initial release will use HTTP polling unless requirements and design review establish a justified alternative.
+The core monitoring milestone will use HTTP polling unless requirements and design review establish a justified alternative.
 
-### 7.3 Release V3.0 — Predictive Intelligence
+### 7.3 Functional Group 3 — Predictive Intelligence
 
 #### M21 — Statistical Anomaly Detection
 
@@ -306,7 +310,7 @@ Predictive results will be experimental and will not be represented as validated
 
 Explore machine learning models, model evaluation, inference integration, and appropriate monitoring of experimental predictions.
 
-### 7.4 Release V4.0 — Industrial Integration and Distributed Systems
+### 7.4 Functional Group 4 — Industrial Integration and Distributed Systems
 
 #### M24 — Industrial Protocol Integration
 
@@ -344,7 +348,7 @@ The following engineering responsibilities apply across the application modules.
 | Deployment | Reproducible container-based deployment |
 | Maintenance | Configuration management, troubleshooting, backup, and recovery procedures |
 
-Essential cross-cutting capabilities must be included in the initial release rather than deferred entirely to future releases.
+Essential cross-cutting capabilities apply from the first implementation milestone.
 
 ## 9. Non-Functional Scope
 
@@ -446,7 +450,7 @@ Exact dependency versions and the cloud hosting provider will be finalized after
 
 ## 12. Out-of-Scope Capabilities
 
-The following capabilities are excluded from the initial application:
+The following capabilities are excluded from the complete application:
 
 - Physical semiconductor equipment control
 - Equipment command execution
@@ -462,7 +466,7 @@ The following capabilities are excluded from the initial application:
 - Guaranteed prediction of physical equipment failures
 - Claims of industrial protocol compliance or safety certification
 
-Advanced analytics and industrial communication experiments may be introduced in later releases without changing the project's independent and non-production nature.
+Advanced analytics and industrial communication experiments are included in the complete delivery without changing the project's independent and non-production nature.
 
 ## 13. Assumptions
 
@@ -489,7 +493,7 @@ Advanced analytics and industrial communication experiments may be introduced in
 
 | Risk ID | Risk | Proposed Mitigation |
 |---|---|---|
-| RSK-001 | Uncontrolled scope expansion | Incremental release planning and formal scope review |
+| RSK-001 | Uncontrolled scope expansion | Internal milestone planning and formal scope review |
 | RSK-002 | Excessive architectural complexity | Begin with a modular monolith |
 | RSK-003 | Technology incompatibility | Verify supported versions before implementation |
 | RSK-004 | Excessive telemetry storage growth | Define workloads, retention, indexing, and storage policies |
@@ -506,7 +510,7 @@ Risk priorities, ownership, and detailed mitigation actions will be refined as d
 
 ## 16. Scope Acceptance Criteria
 
-The initial release will be considered complete when the following conditions have been verified:
+The core monitoring milestone will be considered complete when the following conditions have been verified:
 
 1. Authorized users can access the application.
 2. Equipment and sensor information can be managed according to defined permissions.
@@ -569,7 +573,7 @@ Release-level completion additionally requires successful integration, deploymen
 
 EquipHealth will be developed as an independent, incremental, and professionally engineered semiconductor equipment monitoring application.
 
-The initial release establishes the essential monitoring platform. Subsequent releases expand diagnostic, maintenance, analytical, and distributed processing capabilities.
+Core monitoring is the first internal milestone; advanced management, analytics and distributed experiments are mandatory for the complete public release.
 
 The defined scope provides the foundation for requirements engineering, technology selection, system architecture, implementation, testing, and deployment.
 
@@ -580,3 +584,8 @@ The defined scope provides the foundation for requirements engineering, technolo
 | 1.0 | Initial project scope prepared for review. |
 | 1.1 | Refined technical terminology, consistency, and documentation organization. |
 | 1.2 | Refined API terminology and technology governance. |
+
+| 1.3 | Align all 25 modules to one complete public delivery target; retain internal implementation sequence. |
+
+
+Revision 1.4 synchronizes the complete delivery baseline and approved advanced technology choices.

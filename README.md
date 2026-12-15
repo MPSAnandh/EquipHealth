@@ -31,7 +31,7 @@ EquipHealth is an independent semiconductor equipment fleet monitoring and healt
 | Backend | Java, Spring Boot |
 | Database | MySQL, InnoDB |
 | Simulator | Independent Java application |
-| Communication | REST-style HTTP JSON APIs, HTTP polling |
+| Communication | REST-style HTTP JSON APIs, HTTP polling, SSE, MQTT/Mosquitto |
 | Security | Spring Security, sessions, RBAC |
 | Build and delivery | Maven, npm, Docker, GitHub Actions |
 | Architecture | Modular monolith |
@@ -44,20 +44,25 @@ Exact dependency versions and hosting configuration are subject to compatibility
 flowchart TD
     U[Authorized users] --> F[Angular frontend]
     F -->|HTTP JSON APIs| B[Spring Boot backend]
-    S[Java equipment simulator] -->|Authenticated telemetry| B
+    S[Java equipment simulators] -->|Authenticated HTTP telemetry| B
+    S -->|MQTT| M[Mosquitto broker]
+    M --> B
+    B -->|SSE| F
     B --> D[(MySQL database)]
 ```
 
-The frontend and simulator communicate with backend APIs. Neither accesses the database directly.
+The frontend uses backend APIs and SSE; simulators use authenticated HTTP or MQTT through the broker. Neither accesses the database directly.
 
-## Release Roadmap
+## Complete Delivery Scope
 
-| Release | Planned scope |
+| Functional group | Planned scope |
 |---|---|
-| V1.0 | Core equipment monitoring platform |
-| V2.0 | Advanced diagnostics, maintenance, reliability analytics, and server-push updates |
-| V3.0 | Statistical anomaly detection and experimental predictive intelligence |
-| V4.0 | Industrial communication experiments and distributed fleet monitoring |
+| Group 1 | Core equipment monitoring platform |
+| Group 2 | Advanced diagnostics, maintenance, reliability analytics, and server-push updates |
+| Group 3 | Statistical anomaly detection and experimental predictive intelligence |
+| Group 4 | Industrial communication experiments and distributed fleet monitoring |
+
+All 25 modules are planned for one complete public release. The groups represent internal implementation milestones.
 
 ## Engineering Documentation
 
@@ -65,9 +70,15 @@ The frontend and simulator communicate with backend APIs. Neither accesses the d
 - [Project Scope](docs/requirements/project-scope.md)
 - [Technology Stack and Engineering Standards](docs/architecture/technology-stack.md)
 
+- [Business Requirements](docs/requirements/business-requirements.md)
+- [Software Requirements](docs/requirements/software-requirements-specification.md)
+- [Use Cases](docs/requirements/use-case-specification.md)
+- [User Stories and Acceptance](docs/requirements/user-stories-acceptance-criteria.md)
+- [Requirements Traceability](docs/requirements/requirements-traceability-matrix.md)
+
 ## Implementation Status
 
-The project is in the design stage. The capabilities, architecture, and release roadmap above describe planned implementation, not verified running features. Setup instructions, test evidence, and deployment details will accompany the implemented application.
+The project is in the design stage. The capabilities, architecture, and complete delivery scope above describe planned implementation, not verified running features. Setup instructions, test evidence, and deployment details will accompany the implemented application.
 
 ## Project Boundaries
 
