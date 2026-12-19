@@ -4,6 +4,9 @@
 *.ipr
 *.iws
 
+# IntelliJ compiler output
+/out/
+
 # Visual Studio Code
 .vscode/
 
