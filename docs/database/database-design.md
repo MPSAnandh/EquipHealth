@@ -20,7 +20,8 @@ audited administration and reproducible experiments on simulated data.
 This draft identifies business entities, their owners and the facts
 that must remain consistent. Sections 7 and 8 propose a logical model
 and show how normalization affects it.
-Physical tables, column types, indexes and migrations follow separately.
+Section 9 proposes data types and measurement units. Table definitions,
+indexes and migrations will follow.
 
 ## 2. Data ownership
 
@@ -290,3 +291,90 @@ Validate remaining dependencies when defining the physical schema.
 Run each exercise with an independent fixture and a controlled clock.
 These are expected results. Record the actual MySQL outcomes, including
 concurrent execution and rollback, against the implementation revision.
+
+## 9. Physical database design
+
+### 9.1 Measurement values and threshold limits
+
+**Proposed decision.** Use Java `BigDecimal` and MySQL `DECIMAL(12,6)` for
+readings and limits. Six fractional digits preserve the tested values.
+Six integer digits allow readings above 99.999999. The storage range is
+-999999.999999 through 999999.999999. Each sensor has its own valid range.
+
+In MySQL, `FLOAT` changed 74.999999 to 75. `DOUBLE` passed that comparison
+but uses approximate values. `DECIMAL(7,5)` rounded the input to 75.00000.
+
+- Parse HTTP and MQTT values directly as decimals. Preserve the original unit.
+- Apply `setScale(6, RoundingMode.UNNECESSARY)`, then require `precision() <= 12`.
+  Reject values that need rounding or exceed the range.
+- Use `compareTo()` for numeric equality. In the same unit, 85 and 85.00 match.
+- For fresh GOOD readings in the comparison unit, check critical before warning.
+  Both limits are inclusive. Round only for display.
+
+**MySQL 8.4.13 observations.** Each pair tests the value just below a limit
+and the limit itself using `CAST` and `>=`. Both pairs returned 0 then 1.
+
+| Sensor | Warning pair | Critical pair |
+|---|---|---|
+| Temperature (°C) | 74.999999, 75 | 89.999999, 90 |
+| Vibration (mm/s) | 3.999999, 4 | 7.999999, 8 |
+
+In JShell 25.0.5.1, 85.0000000 scaled exactly. 85.0000001 required rounding.
+1000000 exceeded 12 digits after scaling. Section 9.3 defers unit conversion.
+Confirm sensor ranges and API rules. Test database writes and reads during integration.
+
+### 9.2 Timestamp precision and UTC
+
+**Proposed decision.** Use Java `Instant` and MySQL `DATETIME(6)`
+with UTC semantics for measurement, receipt and decision times.
+Keep these three times separate.
+
+`DATETIME(6)` supports microsecond precision and avoids the MySQL
+`TIMESTAMP` upper range limit in 2038. The application must convert
+instants to UTC before writing and interpret stored values as UTC
+when reading. Configure application database sessions for UTC.
+
+- Require an explicit UTC designator or offset for incoming timestamps.
+- Normalize accepted timestamps to UTC before comparison.
+- Reject incoming timestamps that cannot be represented exactly at
+  microsecond precision. Do not silently round or truncate them.
+- Generate server receipt and decision times at microsecond precision.
+- Preserve the original receipt time for duplicate submissions.
+- Use full supported precision for ordering, freshness, replay,
+  conflict detection and retention boundaries.
+- Convert UTC instants to the required local time for display.
+
+**MySQL 8.4.13 observations.** Two timestamps ending in .657066 and
+.657067 became identical with `DATETIME(3)` but remained distinct
+with `DATETIME(6)`. Casting 23:59:59.999500 to `DATETIME(3)` advanced
+the result to midnight on the following date.
+
+Confirm the timestamp contract during API design. Verify Java and
+MySQL round trips, equivalent offsets, unsupported precision and
+date-boundary behavior during integration testing.
+
+### 9.3 Measurement units and conversion policy
+
+**Proposed decision.** Use one registered comparison unit per
+sensor. Require incoming measurements and threshold limits to
+use that unit during the initial implementation.
+
+| Measurement kind | Comparison unit |
+|---|---|
+| Temperature | °C |
+| Vibration | mm/s |
+
+- Validate the measurement unit against the sensor definition.
+- Reject missing, unknown, incompatible or unsupported units.
+- Preserve the original accepted value and unit for history,
+  replay comparison and alert evidence.
+- Use the same unit validation rules for HTTP and MQTT ingestion.
+- Compare exact decimal values only in the agreed comparison unit.
+- Reject incompatible threshold configurations.
+- Prevent unit changes from reinterpreting historical measurements.
+
+Automatic unit conversion is deferred. Future conversion support
+must define supported units, conversion formulas, precision,
+rounding rules and verification cases before implementation.
+
+Confirm the exact unit codes and validation rules during API design.
