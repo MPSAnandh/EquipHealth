@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Document | EH-DBD-001 · version 0.2 |
-| Status | Draft for review · 28 December 2026 |
+| Document | EH-DBD-001 · version 0.3 |
+| Status | Draft for review · 29 December 2026 |
 | Repository path | `docs/database/database-design.md` |
-| Reference revision | `74be05a` |
+| Reference revision | `a91c0de` |
 | Architecture | [EH-HLD-001 v0.2](../architecture/high-level-design.md) and [EH-LLD-001 v0.2](../architecture/low-level-design.md) |
 | Requirements | EH-SRS-001 v1.2 · M01–M25 |
 | Database | Private MySQL with InnoDB |
@@ -446,3 +446,355 @@ quality for every accepted reading.
 During integration testing, verify duplicate identities, invalid
 references, incompatible associations, permitted equal-time history,
 concurrent conflicting inserts and transaction rollback.
+
+### 9.6 Transaction boundaries, locking and concurrency
+
+**Proposed decision.** Use MySQL InnoDB transactions to preserve
+consistency across telemetry ingestion, equipment monitoring,
+alert management and audit recording.
+
+Follow EH-LLD-001 Sections 5.17 and 5.25. Use the equipment row
+as the common serialization point for changes affecting that
+equipment. Access each module's data through its owning repository.
+
+#### 9.6.1 Telemetry ingestion transaction
+
+1. Authenticate the source and capture the original server
+   receipt time.
+2. Validate the message structure and authorize the submitted
+   equipment and sensor.
+3. Begin the database transaction.
+4. Acquire the equipment row using a locking read
+   (`SELECT ... FOR UPDATE`).
+5. Recheck mutable permissions and applicable configuration
+   under transaction protection.
+6. Check the retained source ID and reading ID before applying
+   the measurement age cutoff.
+7. For a retained identity, authorize the stored target before
+   returning duplicate success or a conflict.
+8. For a new identity, validate active references, sensor
+   membership, measurement value, unit, quality and timestamp.
+9. Check equal-time conflicts and sensor measurement ordering.
+10. Insert the accepted reading.
+11. For eligible measurements, update sensor evidence,
+    connectivity, equipment health and alert conditions.
+12. Record scoring eligibility, applicable alert transitions,
+    supporting evidence and required audit events.
+13. Commit all related changes together.
+14. Return acceptance and publish authorized state-change
+    notifications only after successful commit.
+
+History-only readings must not update monitoring state,
+refresh connectivity, increment alert occurrences or enter
+the online scoring window.
+
+Use current locking reads for decisions that depend on changes
+committed by another transaction while waiting for a lock.
+
+#### 9.6.2 Lock ordering
+
+Coordinate the following operations using the same equipment
+locking strategy.
+
+- Telemetry ingestion.
+- Source assignment changes.
+- Scheduled freshness evaluation.
+- Threshold configuration changes.
+- Alert acknowledgement and resolution.
+- Equipment deactivation.
+- Telemetry retention cleanup.
+
+When an operation affects multiple equipment records, acquire
+their locks in ascending stable equipment ID order.
+
+Process dependent sensor and condition records in consistent
+key order. If additional equipment locks are discovered during
+processing, restart with the complete ordered lock set.
+
+Keep transactions short. Perform external network communication
+outside database transactions.
+
+#### 9.6.3 Failure and retry handling
+
+| Situation | Required behavior |
+|---|---|
+| Concurrent duplicate reading | Roll back the losing transaction. Recheck authorization and compare the committed reading in a new transaction. |
+| Conflicting equal-time measurement | Reject the conflicting measurement without changing existing evidence. |
+| Concurrent alert creation | Recheck the unresolved condition and preserve one active alert identity. |
+| Deadlock or lock timeout | Roll back the entire attempt and retry eligible transient failures using bounded backoff. |
+| Database failure before commit | Roll back all related business changes and suppress notifications. |
+| Uncertain commit outcome | Reconcile using the original reading key and payload before reporting success or retrying. |
+| Authorization denied | Preserve required denial evidence independently of rolled-back business changes. |
+| Terminal MQTT rejection | Persist the rejection reason and correlation ID before completing consumption. |
+
+Preserve the original reading identity, measurement timestamp,
+payload and applicable receipt time during retries.
+
+A broker acknowledgement alone cannot establish successful
+database persistence.
+
+### 9.7 Physical keys, relationships and migration order
+
+The following groups refine the logical relations defined
+in Section 7.
+
+Use compatible data types and comparison rules for both ends
+of every foreign key relationship.
+
+#### 9.7.1 Identifier and column conventions
+
+| Data category | Proposed storage convention |
+|---|---|
+| External identifiers | Bounded, case-sensitive VARCHAR values |
+| Internal event identifiers | Generated BIGINT values |
+| Versions and sequences | Positive integer values |
+| Measurements and thresholds | DECIMAL(12,6) |
+| Measurement, receipt and decision times | DATETIME(6) with UTC semantics |
+| Boolean attributes | Non-null boolean-compatible values |
+| Status and quality codes | Validated codes with applicable constraints |
+
+Preserve leading zeros in external identifiers. Reject invalid
+or padded identifiers before persistence.
+
+Confirm exact identifier lengths and permitted characters
+during API design.
+
+#### 9.7.2 Migration dependency groups
+
+| Order | Relations | Required integrity |
+|---|---|---|
+| 1 | UserAccount, Role, UserRole, AuditEvent | Unique login and role identifiers. Valid account-role associations. Protected audit history. |
+| 2 | EquipmentType, Equipment, Sensor, TelemetrySource, SourceAssignment | Stable registry identities, valid associations and source permissions. |
+| 3 | ThresholdRule, ThresholdVersion, CurrentThreshold | Immutable rule versions, valid sensor references and one current version per rule. |
+| 4 | TelemetryReading, DeliveryRejection | Composite reading identity, validated references and durable rejection evidence. |
+| 5 | EquipmentState, SensorState, ScoringAdmission | One current state per entity and ordered eligible scoring admissions. |
+| 6 | Alert, UnresolvedCondition | Durable alert identity and one unresolved claim per equipment, sensor and rule. |
+| 7 | AlertTransition, AlertEvidence | Ordered transitions and independent decision evidence. |
+| 8 | MaintenanceRecord, WorkTransition, ObservationInterval, ConfirmedFailure, RepairInterval | Valid equipment references, work transitions and time intervals. |
+| 9 | ModelVersion, ModelEvaluation | Versioned experimental models and reproducible evaluation results. |
+
+Create referenced parent relations before their dependent
+relations within each migration group.
+
+#### 9.7.3 Additional integrity constraints
+
+- Enforce a unique equipment ID and sensor ID combination
+  on the sensor registry for composite membership references.
+- Enforce telemetry membership using the corresponding
+  equipment ID and sensor ID foreign key.
+- Verify current source assignment during ingestion without
+  making historical readings depend on continued permission.
+- Require warning thresholds to be lower than critical thresholds.
+- Require each current threshold pointer to reference a version
+  belonging to the same rule.
+- Create the initial rule, version and current pointer in one
+  transaction.
+- Require each unresolved condition to reference an alert
+  belonging to the same equipment, sensor and rule.
+- Enforce uniqueness of the alert ID in UnresolvedCondition.
+- Require positive transition sequence numbers.
+- Preserve historical alert evidence independently of raw
+  telemetry retention.
+- Require valid observation and repair interval boundaries.
+- Prevent contradictory or overlapping observation periods
+  through transaction-protected validation.
+- Prevent duplicate scoring admission for the same reading.
+- Preserve model evaluation results for the exact model version.
+
+The proposed CurrentThreshold relation implements the logical
+current-version reference without a circular insertion dependency.
+
+Required business fields must be non-null. Avoid cascading
+deletion of historical, audit and decision evidence.
+
+### 9.8 Indexing, pagination and query performance
+
+Create indexes according to verified access patterns.
+Measure their effect on both read and write performance.
+
+| Relation | Proposed index columns | Purpose |
+|---|---|---|
+| TelemetryReading | sourceId, readingId | Primary key and duplicate detection |
+| TelemetryReading | sensorId, measuredAt, sourceId, readingId | Sensor history, equal-time comparison and stable pagination |
+| TelemetryReading | equipmentId, measuredAt, sensorId, sourceId, readingId | Equipment history and mixed-sensor queries |
+| TelemetryReading | measuredAt, sourceId, readingId | Bounded retention cleanup |
+| EquipmentState | connectivity, lastQualifyingReceipt, equipmentId | Connectivity evaluation |
+| SensorState | expiresAt, sensorId | Scheduled evidence expiry |
+| Alert | equipmentId, openedAt, alertId | Equipment alert history |
+| UnresolvedCondition | equipmentId, sensorId, ruleId | Unique unresolved condition lookup |
+| AlertTransition | alertId, sequence | Ordered alert lifecycle history |
+| AuditEvent | eventTime, eventId | Stable audit history pagination |
+| MaintenanceRecord | equipmentId, status, workId | Equipment maintenance lookup |
+| ScoringAdmission | sensorId, ordinal | Ordered scoring window reconstruction |
+
+The sensor history index extends the non-unique lookup
+specified in Section 9.5. Avoid redundant indexes when an
+existing index has a suitable leading column sequence.
+
+Confirm final column names and index definitions during
+migration implementation.
+
+#### 9.8.1 Query limits
+
+| Query category | Limit |
+|---|---|
+| Default telemetry interval | 1 hour |
+| Maximum telemetry interval | 7 days |
+| Maximum page size | 100 records |
+| Maximum chart series size | 1,000 points |
+| Maximum CSV export | 10,000 data rows |
+
+Use UTC time intervals with an inclusive start and exclusive end.
+
+Use stable ordering for pagination. Include all required
+tie-breaking identifiers when continuing from a previous page.
+
+Reapply authorization and filtering rules to every page.
+
+For dense chart data, preserve significant minimum and maximum
+measurements and represent missing intervals explicitly.
+Keep original measurement values available through history queries.
+
+Reject oversized exports before transmitting CSV content.
+
+#### 9.8.2 Performance verification
+
+Evaluate query execution plans, index usage, write overhead,
+database storage, cleanup duration and resource consumption.
+
+Use the reference workload specified in NFR-001.
+
+| Parameter | Reference value |
+|---|---|
+| Equipment count | 20 |
+| Sensors per equipment | 2 |
+| Measurement interval | 5 seconds |
+| Ingestion rate | 8 readings per second |
+| Daily readings | 691,200 |
+| Seven-day readings | 4,838,400 |
+| Concurrent dashboard users | 5 |
+| Dashboard polling interval | 5 seconds |
+| Performance measurement duration | 30 minutes after warmup |
+| Target p95 ingestion and ordinary read API latency | 500 ms or less |
+
+Verify that the workload produces no unexpected errors
+or loss of acknowledged readings.
+
+Include index storage, temporary data and readings awaiting
+retention cleanup when estimating deployment capacity.
+
+Record actual measurements locally and repeat the workload
+in the deployment environment.
+
+### 9.9 Retention, migrations, backup and recovery
+
+#### 9.9.1 Data retention
+
+| Data category | Retention policy |
+|---|---|
+| Raw telemetry | Seven days by measurement timestamp |
+| Audit events | At least 90 days |
+| Alert history and evidence | Preserve independently of raw telemetry |
+| Threshold versions | Preserve referenced historical versions |
+| Maintenance history | Preserve required operational history |
+| Scoring admissions | Remove expired admissions with their raw readings |
+| Model evaluation evidence | Preserve for reproducibility |
+
+Run telemetry cleanup daily using bounded transactions.
+
+Calculate a single UTC cutoff at the beginning of each run.
+Delete only readings with a measurement timestamp strictly
+earlier than the cutoff.
+
+Preserve a reading exactly on the retention boundary.
+
+Exclude expired readings from history queries even if they
+are awaiting physical deletion.
+
+Select candidates in stable indexed order. Acquire applicable
+equipment locks and recheck eligibility before deletion.
+
+Coordinate cleanup with replay detection so a concurrent
+request encounters complete retained evidence or an expired
+identity.
+
+Preserve current state, measurement ordering information,
+alert evidence and audit records independently.
+
+Retention cleanup must never refresh connectivity, establish
+recovery or alter equipment health.
+
+#### 9.9.2 Database migrations
+
+- Maintain version-controlled database migrations.
+- Apply migrations in dependency order.
+- Keep successfully applied migration versions immutable.
+- Use a dedicated migration identity with appropriate privileges.
+- Restrict the application database identity to required operations.
+- Verify migration execution against an empty database.
+- Verify upgrades against a restored previous schema version.
+- Inspect partial schema changes before applying corrective migrations.
+- Verify compatibility with the planned application rollback procedure.
+
+#### 9.9.3 Backup and recovery
+
+| Recovery requirement | Target |
+|---|---|
+| Backup frequency | Daily |
+| Recovery Point Objective (RPO) | 24 hours |
+| Recovery Time Objective (RTO) | 2 hours |
+| Restore verification | Separate database environment |
+
+Protect backup access and exclude database credentials
+from source control.
+
+Perform a documented restore exercise before release.
+
+Verify representative equipment, sensor definitions, threshold
+versions, readings, alert evidence, maintenance history and
+audit events after restoration.
+
+Record the backup timestamp, restoration duration, recovered
+data, verification results and identified defects.
+
+### 9.10 Database implementation acceptance tests
+
+Use independent test fixtures, controlled clocks and separate
+database connections for concurrent execution tests.
+
+| Test ID | Verification scenario | Expected result |
+|---|---|---|
+| DB-001 | Insert a valid telemetry reading | Store the reading and preserve its original receipt time. |
+| DB-002 | Submit an identical reading through HTTP and MQTT | Preserve one reading and one set of business effects. |
+| DB-003 | Reuse a retained identity with a changed payload | Reject the conflict and preserve original evidence. |
+| DB-004 | Submit distinct keys with equal timestamps and values | Preserve both readings. Only the first eligible observation advances monitoring. |
+| DB-005 | Submit conflicting values at the same sensor instant | Reject the conflicting measurement. |
+| DB-006 | Submit different quality codes for equal-time, equal-value readings | Preserve both quality codes under distinct keys without replacing the first assessment. |
+| DB-007 | Submit concurrent duplicate readings | Commit one reading and prevent duplicate business effects. |
+| DB-008 | Submit conflicting concurrent readings under distinct keys | Permit only one winning measurement value. |
+| DB-009 | Fail after inserting a reading but before commit | Roll back all related business changes and suppress notifications. |
+| DB-010 | Revoke source permission before replay | Deny access without disclosing retained measurement information. |
+| DB-011 | Submit an invalid sensor-equipment association | Reject the invalid relationship. |
+| DB-012 | Test decimal precision and threshold boundaries | Preserve exact values and reject unsupported precision. |
+| DB-013 | Test UTC timestamps and equivalent offsets | Preserve microseconds and compare equivalent instants correctly. |
+| DB-014 | Create concurrent alerts for the same condition | Preserve one unresolved claim. |
+| DB-015 | Escalate an existing alert | Preserve its alert identity and record the severity transition. |
+| DB-016 | Resolve an eligible alert and trigger recurrence | Create a new alert identity for the recurrence. |
+| DB-017 | Update a threshold against fresh evidence | Preserve the original receipt and record the applied version. |
+| DB-018 | Test retention at the exact cutoff | Preserve the boundary reading and remove older readings. |
+| DB-019 | Purge expired telemetry | Preserve historical alerts, audit evidence and current state. |
+| DB-020 | Restart the scoring service | Rebuild the window from the latest 60 eligible unexpired admissions, or all available if fewer. |
+| DB-021 | Submit overlapping observation intervals | Reject prohibited overlaps without partial writes. |
+| DB-022 | Execute database migrations | Verify clean installation and upgrade compatibility. |
+| DB-023 | Restore a backup | Verify representative data and recovery objectives. |
+| DB-024 | Execute the reference performance workload | Verify latency, resource usage and acknowledged-reading integrity. |
+| DB-025 | Race scheduled expiry with telemetry ingestion | Preserve the latest valid evidence and prevent stale state updates. |
+
+Repeat applicable tests for both HTTP and MQTT ingestion.
+
+Record the implementation revision, test environment, input,
+expected result, actual result, execution status, defects
+and retest evidence.
+
+These acceptance tests define expected behavior. Execution
+and verification remain pending until implementation.
