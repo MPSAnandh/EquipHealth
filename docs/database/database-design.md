@@ -20,8 +20,8 @@ audited administration and reproducible experiments on simulated data.
 This draft identifies business entities, their owners and the facts
 that must remain consistent. Sections 7 and 8 propose a logical model
 and show how normalization affects it.
-Section 9 proposes data types and measurement units. Table definitions,
-indexes and migrations will follow.
+Section 9 describes the proposed physical design, including data types,
+measurement units, keys, integrity constraints and indexes.
 
 ## 2. Data ownership
 
@@ -378,3 +378,71 @@ must define supported units, conversion formulas, precision,
 rounding rules and verification cases before implementation.
 
 Confirm the exact unit codes and validation rules during API design.
+
+### 9.4 Equal-time readings and quality conflicts
+
+**Proposed decision.** Follow EH-LLD-001 Section 5.24. Preserve the
+existing monitoring assessment when another valid reading has the
+same sensor, UTC measurement instant and numeric value under a
+different reading key.
+
+The reading key consists of the authenticated source ID and the
+source-provided reading ID. Apply the same identity and comparison
+rules across HTTP and MQTT.
+
+| Condition | Required outcome |
+|---|---|
+| Retained key and identical measurement fields | Return duplicate success. Preserve the original receipt time. |
+| Retained key and any changed measurement field, including quality | Reject the payload conflict. |
+| Different key, same sensor instant and equal value | Store the additional reading as history only. Preserve its quality. |
+| Different key, same sensor instant and different value | Reject the conflicting measurement. |
+
+- Compare exact numeric values in the registered comparison unit.
+- Preserve each accepted reading's original quality classification.
+- A history-only reading must not replace current sensor evidence,
+  refresh connectivity, change equipment health or trigger an
+  alert transition or additional occurrence.
+- Apply the same rule regardless of whether GOOD or BAD quality
+  arrived first.
+- Keep the sensor-time lookup non-unique.
+- Serialize the sensor-time comparison and insertion to prevent
+  concurrent deliveries from accepting conflicting values.
+
+During integration testing, verify both quality arrival orders,
+same-key quality changes, conflicting equal-time values, concurrent
+submissions and subsequent newer measurements.
+
+### 9.5 Telemetry reading keys and integrity constraints
+
+**Proposed decision.** Use the combination of authenticated source ID
+and source-provided reading ID as the composite primary key of
+TelemetryReading.
+
+| Constraint or index | Columns | Purpose |
+|---|---|---|
+| Primary key | sourceId, readingId | Prevent duplicate retained reading identities across HTTP and MQTT. |
+| Foreign key | sourceId | Reference an existing telemetry source. |
+| Foreign key | equipmentId | Reference existing equipment. |
+| Foreign key | sensorId | Reference an existing sensor. |
+| Non-unique index | sensorId, measuredAt | Support sensor history and equal-time conflict checks. |
+
+Require non-null source, reading, equipment and sensor identifiers,
+measurement time, server receipt time, measurement value, unit and
+quality for every accepted reading.
+
+- Verify the source assignment and sensor-equipment association
+  during ingestion. Individual foreign keys cannot establish these
+  relationships on their own.
+- Preserve retained readings when equipment, sensors or sources
+  are deactivated.
+- Prevent deletion of referenced registry records while their
+  dependent readings must remain available.
+- Compare the retained payload before reporting duplicate success.
+- Serialize equal-time conflict checks and insertion within the
+  ingestion transaction.
+- Allow separate reading identities to share a sensor and
+  measurement instant when their accepted values agree.
+
+During integration testing, verify duplicate identities, invalid
+references, incompatible associations, permitted equal-time history,
+concurrent conflicting inserts and transaction rollback.
