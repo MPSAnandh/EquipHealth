@@ -1,6 +1,6 @@
 -- ============================================================
 -- Project : EquipHealth
--- File    : verify-environment.sql
+-- File    : verify-server-and-session.sql
 -- Purpose : Verify MySQL server and connection configuration
 -- Type    : Read-only diagnostic script
 -- ============================================================
